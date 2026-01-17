@@ -4,10 +4,11 @@ use std::process::Command;
 use crate::error::GitSummaryError;
 use crate::models::CommitInfo;
 
-/// Get the current branch name for a git repository.
-pub fn get_current_branch(repo_path: &Path) -> Result<String, GitSummaryError> {
+/// Get all local branch names for a git repository.
+/// Returns an empty vec for repos with no commits (no branches yet).
+pub fn get_all_local_branches(repo_path: &Path) -> Result<Vec<String>, GitSummaryError> {
     let output = Command::new("git")
-        .args(["rev-parse", "--abbrev-ref", "HEAD"])
+        .args(["for-each-ref", "--format=%(refname:short)", "refs/heads/"])
         .current_dir(repo_path)
         .output()
         .map_err(|e| GitSummaryError::GitError(format!("Failed to run git: {}", e)))?;
@@ -15,12 +16,19 @@ pub fn get_current_branch(repo_path: &Path) -> Result<String, GitSummaryError> {
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(GitSummaryError::GitError(format!(
-            "git rev-parse failed: {}",
+            "git for-each-ref failed: {}",
             stderr.trim()
         )));
     }
 
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let branches: Vec<String> = stdout
+        .lines()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    Ok(branches)
 }
 
 /// Get commits since the given Unix timestamp.
@@ -34,6 +42,7 @@ pub fn get_commits_since(
     let output = Command::new("git")
         .args([
             "log",
+            branch_name,
             &format!("--since={}", since_timestamp),
             "--format=%H|%s|%ct",
             "--no-merges",

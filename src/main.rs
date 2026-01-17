@@ -15,7 +15,7 @@ use crate::cli::parse_args;
 use crate::discovery::find_git_repos;
 use crate::duration::parse_duration;
 use crate::error::GitSummaryError;
-use crate::git::{get_commits_since, get_current_branch, get_project_name};
+use crate::git::{get_all_local_branches, get_commits_since, get_project_name};
 use crate::models::CommitInfo;
 use crate::output::create_formatter;
 
@@ -57,26 +57,28 @@ fn main() -> Result<()> {
     for repo_path in &all_repos {
         let project_name = get_project_name(repo_path);
 
-        let branch_name = match get_current_branch(repo_path) {
-            Ok(branch) => branch,
+        let branches = match get_all_local_branches(repo_path) {
+            Ok(b) => b,
             Err(e) => {
                 eprintln!(
-                    "Warning: Could not get branch for {}: {}",
+                    "Warning: Could not list branches for {}: {}",
                     project_name, e
                 );
                 continue;
             }
         };
 
-        match get_commits_since(repo_path, since_timestamp, &project_name, &branch_name) {
-            Ok(commits) => {
-                all_commits.extend(commits);
-            }
-            Err(e) => {
-                eprintln!(
-                    "Warning: Could not get commits for {}: {}",
-                    project_name, e
-                );
+        for branch_name in branches {
+            match get_commits_since(repo_path, since_timestamp, &project_name, &branch_name) {
+                Ok(commits) => {
+                    all_commits.extend(commits);
+                }
+                Err(e) => {
+                    eprintln!(
+                        "Warning: Could not get commits for {}:{}: {}",
+                        project_name, branch_name, e
+                    );
+                }
             }
         }
     }

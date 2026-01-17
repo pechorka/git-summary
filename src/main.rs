@@ -1,0 +1,95 @@
+mod cli;
+mod discovery;
+mod duration;
+mod error;
+mod git;
+mod models;
+mod output;
+
+use std::io;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use anyhow::{Context, Result};
+
+use crate::cli::parse_args;
+use crate::discovery::find_git_repos;
+use crate::duration::parse_duration;
+use crate::error::GitSummaryError;
+use crate::git::{get_commits_since, get_current_branch, get_project_name};
+use crate::models::CommitInfo;
+use crate::output::create_formatter;
+
+fn main() -> Result<()> {
+    let args = parse_args();
+
+    let duration_secs = parse_duration(&args.last)
+        .map_err(|e| anyhow::anyhow!("{}", e))?;
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .context("System time before Unix epoch")?
+        .as_secs() as i64;
+
+    let since_timestamp = now - duration_secs as i64;
+
+    for dir in &args.directories {
+        if !dir.exists() {
+            return Err(GitSummaryError::DirectoryNotFound(dir.clone()).into());
+        }
+        if !dir.is_dir() {
+            return Err(anyhow::anyhow!("Not a directory: {}", dir.display()));
+        }
+    }
+
+    let mut all_repos = Vec::new();
+    for dir in &args.directories {
+        let repos = find_git_repos(dir, args.depth);
+        all_repos.extend(repos);
+    }
+
+    if all_repos.is_empty() {
+        eprintln!("No git repositories found in the specified directories.");
+        return Ok(());
+    }
+
+    let mut all_commits: Vec<CommitInfo> = Vec::new();
+
+    for repo_path in &all_repos {
+        let project_name = get_project_name(repo_path);
+
+        let branch_name = match get_current_branch(repo_path) {
+            Ok(branch) => branch,
+            Err(e) => {
+                eprintln!(
+                    "Warning: Could not get branch for {}: {}",
+                    project_name, e
+                );
+                continue;
+            }
+        };
+
+        match get_commits_since(repo_path, since_timestamp, &project_name, &branch_name) {
+            Ok(commits) => {
+                all_commits.extend(commits);
+            }
+            Err(e) => {
+                eprintln!(
+                    "Warning: Could not get commits for {}: {}",
+                    project_name, e
+                );
+            }
+        }
+    }
+
+    all_commits.sort_by(|a, b| b.commit_time.cmp(&a.commit_time));
+
+    let formatter = create_formatter(args.output);
+    let stdout = io::stdout();
+    let mut handle = stdout.lock();
+
+    formatter
+        .format(&all_commits, &mut handle)
+        .context("Failed to write output")?;
+
+    Ok(())
+}

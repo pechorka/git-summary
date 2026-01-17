@@ -105,7 +105,12 @@ fn main() -> Result<()> {
         }
     }
 
-    all_commits.sort_by(|a, b| b.commit_time.cmp(&a.commit_time));
+    all_commits.sort_by(|a, b| {
+        a.project_name
+            .cmp(&b.project_name)
+            .then_with(|| a.branch_name.cmp(&b.branch_name))
+            .then_with(|| b.commit_time.cmp(&a.commit_time))
+    });
 
     let formatter = create_formatter(args.output);
     let stdout = io::stdout();

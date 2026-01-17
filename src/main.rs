@@ -6,7 +6,7 @@ mod git;
 mod models;
 mod output;
 
-use std::io;
+use std::io::{self, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
@@ -113,12 +113,34 @@ fn main() -> Result<()> {
     });
 
     let formatter = create_formatter(args.output);
-    let stdout = io::stdout();
-    let mut handle = stdout.lock();
 
-    formatter
-        .format(&all_commits, &mut handle)
-        .context("Failed to write output")?;
+    if args.temp {
+        // Generate temp file with timestamp
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .context("System time before Unix epoch")?
+            .as_secs();
+
+        let temp_path = std::env::temp_dir()
+            .join(format!("git-summary-{}.{}", timestamp, args.output.file_extension()));
+
+        let file = std::fs::File::create(&temp_path)
+            .with_context(|| format!("Failed to create temp file: {}", temp_path.display()))?;
+        let mut writer = std::io::BufWriter::new(file);
+
+        formatter
+            .format(&all_commits, &mut writer)
+            .context("Failed to write output")?;
+        writer.flush()?;
+
+        println!("{}", temp_path.display());
+    } else {
+        let stdout = io::stdout();
+        let mut handle = stdout.lock();
+        formatter
+            .format(&all_commits, &mut handle)
+            .context("Failed to write output")?;
+    }
 
     Ok(())
 }

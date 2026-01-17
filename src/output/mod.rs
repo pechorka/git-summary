@@ -1,4 +1,5 @@
 mod csv;
+mod html;
 mod json;
 mod table;
 
@@ -16,5 +17,6 @@ pub fn create_formatter(format: OutputFormat) -> Box<dyn OutputFormatter> {
         OutputFormat::Table => Box::new(table::TableFormatter),
         OutputFormat::Json => Box::new(json::JsonFormatter),
         OutputFormat::Csv => Box::new(csv::CsvFormatter),
+        OutputFormat::Html => Box::new(html::HtmlFormatter),
     }
 }

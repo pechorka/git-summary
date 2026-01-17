@@ -7,6 +7,18 @@ pub enum OutputFormat {
     Table,
     Json,
     Csv,
+    Html,
+}
+
+impl OutputFormat {
+    pub fn file_extension(&self) -> &'static str {
+        match self {
+            OutputFormat::Table => "txt",
+            OutputFormat::Json => "json",
+            OutputFormat::Csv => "csv",
+            OutputFormat::Html => "html",
+        }
+    }
 }
 
 #[derive(Parser, Debug)]
@@ -29,6 +41,10 @@ pub struct Args {
     /// Show commits from all authors (default: only your commits)
     #[arg(long, default_value_t = false)]
     pub all_authors: bool,
+
+    /// Write output to a temporary file and print the file path
+    #[arg(short = 't', long)]
+    pub temp: bool,
 
     /// Directories to search for git repositories
     #[arg(required = true)]

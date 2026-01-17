@@ -26,6 +26,10 @@ pub struct Args {
     #[arg(short, long, default_value = "10")]
     pub depth: usize,
 
+    /// Show commits from all authors (default: only your commits)
+    #[arg(long, default_value_t = false)]
+    pub all_authors: bool,
+
     /// Directories to search for git repositories
     #[arg(required = true)]
     pub directories: Vec<PathBuf>,

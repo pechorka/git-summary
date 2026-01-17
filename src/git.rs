@@ -4,6 +4,31 @@ use std::process::Command;
 use crate::error::GitSummaryError;
 use crate::models::CommitInfo;
 
+/// Get the configured git user email for a repository.
+/// Handles includeIf automatically (git resolves it when run in repo dir).
+pub fn get_git_user_email(repo_path: &Path) -> Result<String, GitSummaryError> {
+    let output = Command::new("git")
+        .args(["config", "user.email"])
+        .current_dir(repo_path)
+        .output()
+        .map_err(|e| GitSummaryError::GitError(format!("Failed to run git config: {}", e)))?;
+
+    if !output.status.success() {
+        return Err(GitSummaryError::GitError(
+            "user.email not configured".to_string(),
+        ));
+    }
+
+    let email = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if email.is_empty() {
+        return Err(GitSummaryError::GitError(
+            "user.email is empty".to_string(),
+        ));
+    }
+
+    Ok(email)
+}
+
 /// Get all local branch names for a git repository.
 /// Returns an empty vec for repos with no commits (no branches yet).
 pub fn get_all_local_branches(repo_path: &Path) -> Result<Vec<String>, GitSummaryError> {
@@ -33,20 +58,28 @@ pub fn get_all_local_branches(repo_path: &Path) -> Result<Vec<String>, GitSummar
 
 /// Get commits since the given Unix timestamp.
 /// Returns a list of CommitInfo structs.
+/// If author_email is provided, only commits by that author are returned.
 pub fn get_commits_since(
     repo_path: &Path,
     since_timestamp: i64,
     project_name: &str,
     branch_name: &str,
+    author_email: Option<&str>,
 ) -> Result<Vec<CommitInfo>, GitSummaryError> {
+    let mut args = vec![
+        "log".to_string(),
+        branch_name.to_string(),
+        format!("--since={}", since_timestamp),
+        "--format=%H|%s|%ct".to_string(),
+        "--no-merges".to_string(),
+    ];
+
+    if let Some(email) = author_email {
+        args.push(format!("--author={}", email));
+    }
+
     let output = Command::new("git")
-        .args([
-            "log",
-            branch_name,
-            &format!("--since={}", since_timestamp),
-            "--format=%H|%s|%ct",
-            "--no-merges",
-        ])
+        .args(&args)
         .current_dir(repo_path)
         .output()
         .map_err(|e| GitSummaryError::GitError(format!("Failed to run git log: {}", e)))?;
